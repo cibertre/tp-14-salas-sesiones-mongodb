@@ -1,0 +1,38 @@
+
+<section>
+  
+
+  <% if (error) { %>
+    <p class="error"><%= error %></p>
+  <% } %>
+
+  <form action="/auth/login" method="POST">
+    <div>
+      <label for="email">Correo electrónico</label>
+      <input
+        type="email"
+        id="email"
+        name="email"
+        value="<%= valores.email || '' %>"
+        required
+      >
+    </div>
+
+    <div>
+      <label for="clave">Contraseña</label>
+      <input
+        type="password"
+        id="clave"
+        name="clave"
+        required
+      >
+    </div>
+
+    <button type="submit">Ingresar</button>
+  </form>
+
+  <p>
+    ¿Todavía no tenés una cuenta?
+    <a href="/auth/registro">Registrate</a>
+  </p>
+</section>
