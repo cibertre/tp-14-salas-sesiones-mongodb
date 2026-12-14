@@ -74,11 +74,13 @@ function crearControladorAuth(servicioUsuarios) {
         error.codigo === "DATOS_INVALIDOS" ||
         error.codigo === "CREDENCIALES_INVALIDAS"
       ) {
+        const estado = error.codigo === "DATOS_INVALIDOS" ? 400 : 401;
+
         if (esApi) {
-          return res.status(401).json({ error: error.message });
+          return res.status(estado).json({ error: error.message });
         }
 
-        return res.status(401).render("auth/login", {
+        return res.status(estado).render("auth/login", {
           titulo: "Iniciar sesión",
           error: error.message,
           valores: { email: req.body.email ?? "" },

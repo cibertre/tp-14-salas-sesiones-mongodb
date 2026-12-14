@@ -24,7 +24,7 @@ Hecho con Node.js, Express 5, EJS, Mongoose y MongoDB.
 - Mantuve la búsqueda por fragmento del nombre del estudiante, el filtro por sala, el ordenamiento y la paginación.
 - Incorporé un modelo de usuarios para almacenar las cuentas registradas.
 - Incorporé un servicio de usuarios para registrar y autenticar cuentas.
-- Incorporé el cifrado de contraseñas mediante bcrypt.
+- Incorporé el almacenamiento de contraseñas mediante hashes generados con bcrypt.
 - Incorporé el registro, el inicio y el cierre de sesión.
 - Incorporé sesiones persistentes almacenadas en MongoDB mediante connect-mongo.
 - Incorporé un middleware para proteger las operaciones que requieren autenticación.
@@ -42,7 +42,7 @@ Las dependencias utilizadas en el proyecto son las siguientes:
 |---|---|
 | Node.js | v22.16.0 |
 | Express | ^5.2.1 |
-| Mongoose | ^9.11.2 |
+| Mongoose | ^9.13.4 |
 | MongoDB | ^7.9.1 |
 | EJS | ^6.0.1 |
 | express-ejs-layouts | ^2.5.1 |
@@ -58,6 +58,8 @@ Las dependencias utilizadas en el proyecto son las siguientes:
 Las dependencias están declaradas en `package.json`. Las versiones exactas instaladas quedan registradas en `package-lock.json`.
 
 El proyecto utiliza **CommonJS**, mediante `require` y `module.exports`.
+
+Los nombres, correos electrónicos, contraseñas y reservas que aparecen en los ejemplos de este README son datos ficticios de prueba. No representan información personal de usuarios reales.
 
 ## 3. Preparar MongoDB Atlas
 
@@ -75,7 +77,7 @@ Las colecciones se crean automáticamente cuando se guardan los primeros documen
 Cada colección tiene una responsabilidad diferente:
 
 - `reservas`: almacena las reservas de salas de estudio.
-- `usuarios`: almacena las cuentas registradas y sus contraseñas cifradas.
+- `usuarios`: almacena las cuentas registradas y sus hashes de contraseñas.
 - `sesiones`: almacena las sesiones de los usuarios autenticados.
 
 El sitio HTML y la API trabajan sobre la misma base de datos. Por eso, una reserva creada o modificada desde una de las interfaces también puede consultarse desde la otra.
@@ -114,11 +116,13 @@ El archivo `.env` debe mantenerse privado y no debe compartirse ni publicarse.
 
 ## 5. Cómo iniciar la aplicación
 
-Primero hay que instalar las dependencias:
+Primero hay que instalar las dependencias utilizando el archivo `package-lock.json`:
 
 ```bash
-npm install
+npm ci
 ```
+
+`npm ci` realiza una instalación limpia y respeta las versiones exactas registradas en `package-lock.json`. Si se modifica `package.json`, hay que actualizar también el archivo de bloqueo antes de entregar el proyecto.
 
 Para iniciar el servidor en el entorno local utilizo:
 
@@ -161,7 +165,7 @@ Si falta una variable necesaria o falla la conexión, muestra el error y no inic
 
 ### Comandos disponibles
 
-Los comandos definidos en `package.json` son:
+Los siguientes comandos están definidos en `package.json`. Además, `npm ci` instala las dependencias desde el archivo de bloqueo:
 
 | Comando | Qué hace |
 |---|---|
@@ -175,6 +179,8 @@ Los comandos definidos en `package.json` son:
 | `npm run format:check` | Comprueba el formato |
 | `npm run lint` | Ejecuta ESLint |
 | `npm run check` | Ejecuta la comprobación de formato y ESLint |
+
+En la revisión final se ejecutaron `npm ci`, `npm run format` y `npm run check`. La instalación terminó correctamente y la auditoría informó `0 vulnerabilities`; Prettier y ESLint finalizaron sin errores.
 
 ## 6. Cómo está organizado el proyecto
 
@@ -335,7 +341,7 @@ Cuando se envían credenciales correctas:
 
 La aplicación utiliza la sesión para reconocer al usuario durante las solicitudes posteriores.
 
-Si las credenciales son incorrectas, se devuelve un mensaje genérico de autenticación fallida.
+Si los datos enviados no cumplen las reglas de validación, se responde con `400 Bad Request`. Si el formato de los datos es válido, pero el correo y la contraseña no corresponden a una cuenta, se responde con `401 Unauthorized`. Esta distinción se aplica tanto a la API como al formulario web.
 
 ### Información del usuario en la sesión
 
@@ -393,7 +399,7 @@ Es importante distinguir ambos conceptos:
 | Representa una cuenta registrada. | Representa una autenticación activa. |
 | Se almacena en `usuarios`. | Se almacena en `sesiones`. |
 | Conserva su identidad aunque cierre sesión. | Tiene un tiempo de vida limitado. |
-| Contiene el correo y el hash de la contraseña. | Permite reconocer al usuario autenticado. |
+| Contiene el correo electrónico y el hash de la contraseña. | Permite reconocer al usuario autenticado. |
 
 Un usuario puede existir en la colección `usuarios` sin tener una sesión activa.
 
@@ -530,7 +536,8 @@ Respuestas principales:
 | Inicio de sesión correcto | 200 |
 | Sesión activa | 200 |
 | No existe una sesión activa | 401 |
-| Credenciales incorrectas | 401 |
+| Datos de inicio de sesión inválidos (por ejemplo, email con formato incorrecto o contraseña que no cumple las reglas) | 400 |
+| Credenciales incorrectas (datos válidos, pero combinación de email y contraseña incorrecta) | 401 |
 | Datos de registro inválidos | 400 |
 | Correo electrónico duplicado | 409 |
 | Cierre de sesión correcto | 204 |
@@ -670,6 +677,13 @@ La respuesta esperada es `200 OK`.
 
 Postman debe conservar la cookie `reservas.sid` para las siguientes solicitudes autenticadas.
 
+Para distinguir los errores de inicio de sesión, también se probaron estos casos:
+
+- Email con formato inválido: `400 Bad Request`.
+- Email válido y contraseña incorrecta: `401 Unauthorized`.
+
+Un `400` indica que los datos enviados no superan la validación. Un `401` indica que los datos tienen un formato válido, pero las credenciales no son correctas.
+
 ### Consultar la sesión
 
 **Método:** GET
@@ -764,8 +778,9 @@ En esta sección se registran los resultados comprobados durante las pruebas en 
 | Registro API | 201 y usuario sin hash en la respuesta | Correcto |
 | Registro duplicado | 409 | Correcto |
 | Contraseña corta | 400 | Correcto |
-| Correo electrónico inválido | 400 | Correcto |
-| Credenciales incorrectas | 401 | Correcto |
+| Correo electrónico inválido durante el registro | 400 | Correcto |
+| Email inválido durante el inicio de sesión | 400 | Correcto |
+| Credenciales incorrectas con datos válidos | 401 | Correcto |
 | Login API | 200 y cookie de sesión | Correcto |
 | Consulta de sesión activa | 200 con los datos del usuario | Correcto |
 | Reinicio de Node.js con sesión vigente | La sesión continúa activa | 200 con el mismo usuario |
@@ -784,6 +799,12 @@ En esta sección se registran los resultados comprobados durante las pruebas en 
 | Modificación parcial de estado | 200 y estado actualizado | Correcto |
 | Eliminación de reserva | 204 | Correcto |
 | Consulta de reserva eliminada | 404 | Correcto |
+
+### Independencia de las cookies del navegador y Postman
+
+Las sesiones se identifican mediante la cookie `reservas.sid`. La cookie que guarda el navegador pertenece a ese navegador y no se comparte automáticamente con Postman. Del mismo modo, la cookie que conserva Postman no inicia sesión en el navegador.
+
+Por eso, para probar una operación protegida desde cada entorno, primero hay que iniciar sesión en ese mismo entorno y conservar allí su cookie. Esta separación evita confundir una sesión iniciada en el navegador con otra iniciada desde Postman.
 
 ### Prueba de persistencia de la sesión
 
@@ -842,6 +863,7 @@ Durante el desarrollo aparecieron algunos problemas que tuve que corregir.
 | Era necesario evitar que las operaciones de escritura se ejecutaran sin autenticación | Incorporé el middleware `exigirSesion` en las rutas protegidas |
 | Había que conservar la sesión después de reiniciar Node.js | Configuré connect-mongo para almacenar las sesiones en la colección `sesiones` |
 | Había que evitar que la contraseña quedara guardada en texto plano | Incorporé bcrypt para generar y comparar hashes |
+| El inicio de sesión devolvía 401 tanto para datos inválidos como para credenciales incorrectas | Separé ambos casos: datos inválidos responden 400 y credenciales incorrectas responden 401 |
 
 Una cuestión importante fue diferenciar el almacenamiento de usuarios del almacenamiento de sesiones. El usuario representa una cuenta registrada, mientras que la sesión representa una autenticación activa.
 
@@ -851,7 +873,7 @@ También fue importante proteger las operaciones de escritura antes de que llega
 
 Con este trabajo incorporé autenticación y sesiones persistentes a la aplicación de reservas de salas de estudio.
 
-La aplicación ahora permite registrar usuarios, almacenar sus contraseñas mediante bcrypt, iniciar sesión, mantener la autenticación mediante cookies y cerrar la sesión de forma controlada.
+La aplicación ahora permite registrar usuarios, almacenar los hashes de sus contraseñas mediante bcrypt, iniciar sesión, mantener la autenticación mediante cookies y cerrar la sesión de forma controlada.
 
 También incorporé un almacenamiento persistente de sesiones en MongoDB Atlas mediante connect-mongo.
 
@@ -862,4 +884,3 @@ Se conserva el CRUD completo, la búsqueda por estudiante, los filtros, el orden
 Finalmente, se comprobaron las operaciones principales y los casos de acceso con y sin sesión, incluyendo la persistencia de la sesión después de reiniciar el servidor.
 
 El proyecto mantiene la separación entre modelos, servicios, controladores, rutas y middlewares, permitiendo continuar ampliando la aplicación en los siguientes trabajos prácticos.
-
